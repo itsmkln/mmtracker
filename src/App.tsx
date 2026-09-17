@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from './supabaseClient';
+import { db } from './firebase';
+import { collection, addDoc, deleteDoc, doc, getDoc, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { History, User, ChevronLeft, ChevronRight, Lock, Trash2, AlertCircle } from 'lucide-react';
 import './App.css';
 
@@ -19,22 +20,20 @@ function App() {
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(localStorage.getItem('mcd_auth') === 'true');
 
-  const fetchTrips = async () => {
-    const { data, error } = await supabase
-      .from('trips')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.error('Error fetching trips:', error);
-    } else {
-      setTrips(data || []);
-    }
-    setLoading(false);
-  };
-
   useEffect(() => {
-    fetchTrips();
+    // Subscribe to realtime updates (replaces fetchTrips + channel subscription)
+    const tripsQuery = query(collection(db, 'trips'), orderBy('created_at', 'desc'));
+    const unsubscribe = onSnapshot(tripsQuery, (snapshot) => {
+      const tripsData = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as Trip[];
+      setTrips(tripsData);
+      setLoading(false);
+    }, (error) => {
+      console.error('Error fetching trips:', error);
+      setLoading(false);
+    });
     
     // Automatic heartbeat for already authorized users with IP tracking
     const recordVisit = async () => {
@@ -43,60 +42,62 @@ function App() {
           const ipRes = await fetch('https://api.ipify.org?format=json');
           const { ip } = await ipRes.json();
           
-          await supabase.from('activity_log').insert([{ 
+          await addDoc(collection(db, 'activity_log'), { 
             event_type: 'page_visit', 
             user_agent: navigator.userAgent,
-            ip_address: ip
-          }]);
+            ip_address: ip,
+            created_at: new Date().toISOString()
+          });
         } catch (err) {
           // Fallback without IP if API fails
-          await supabase.from('activity_log').insert([{ 
+          await addDoc(collection(db, 'activity_log'), { 
             event_type: 'page_visit', 
-            user_agent: navigator.userAgent 
-          }]);
+            user_agent: navigator.userAgent,
+            created_at: new Date().toISOString()
+          });
         }
       }
     };
 
     recordVisit();
 
-    const channel = supabase.channel('schema-db-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, () => fetchTrips())
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, []);
+    return () => unsubscribe();
+  }, [isAuthorized]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     
-    const { data, error } = await supabase
-      .from('secrets')
-      .select('value')
-      .eq('name', 'access_password')
-      .single();
+    try {
+      const docRef = doc(db, 'secrets', 'access_password');
+      const docSnap = await getDoc(docRef);
 
-    if (error || !data) {
+      if (!docSnap.exists()) {
+        alert('Brak konfiguracji hasła w bazie!');
+        setLoading(false);
+        return;
+      }
+
+      if (password === docSnap.data().value) {
+        setIsAuthorized(true);
+        localStorage.setItem('mcd_auth', 'true');
+        
+        // Heartbeat with IP
+        let ip = '';
+        try { const res = await fetch('https://api.ipify.org?format=json'); ip = (await res.json()).ip; } catch(e) {}
+
+        await addDoc(collection(db, 'activity_log'), { 
+          event_type: 'login', 
+          user_agent: navigator.userAgent,
+          ip_address: ip,
+          created_at: new Date().toISOString()
+        });
+      } else {
+        alert('Błędne hasło!');
+      }
+    } catch (err) {
       alert('Błąd połączenia z bazą haseł!');
-      setLoading(false);
-      return;
-    }
-
-    if (password === data.value) {
-      setIsAuthorized(true);
-      localStorage.setItem('mcd_auth', 'true');
-      
-      // Heartbeat with IP
-      let ip = '';
-      try { const res = await fetch('https://api.ipify.org?format=json'); ip = (await res.json()).ip; } catch(e) {}
-
-      await supabase.from('activity_log').insert([{ 
-        event_type: 'login', 
-        user_agent: navigator.userAgent,
-        ip_address: ip
-      }]);
-    } else {
-      alert('Błędne hasło!');
+      console.error(err);
     }
     setLoading(false);
   };
@@ -106,26 +107,34 @@ function App() {
       alert('Osiągnięto limit 2 wyjazdów na dziś!');
       return;
     }
-    const { error } = await supabase.from('trips').insert([{ driver }]);
-    if (error) {
-      alert('Błąd bazy: ' + error.message);
-    } else {
+    try {
+      await addDoc(collection(db, 'trips'), { 
+        driver,
+        created_at: new Date().toISOString()
+      });
+      
       // Heartbeat with IP
       let ip = '';
       try { const res = await fetch('https://api.ipify.org?format=json'); ip = (await res.json()).ip; } catch(e) {}
 
-      await supabase.from('activity_log').insert([{ 
+      await addDoc(collection(db, 'activity_log'), { 
         event_type: `trip_added_${driver.toLowerCase()}`, 
         user_agent: navigator.userAgent,
-        ip_address: ip
-      }]);
+        ip_address: ip,
+        created_at: new Date().toISOString()
+      });
+    } catch (error: any) {
+      alert('Błąd bazy: ' + error.message);
     }
   };
 
   const deleteTrip = async (id: string) => {
     if (!confirm('Czy na pewno chcesz cofnąć ten wyjazd?')) return;
-    const { error } = await supabase.from('trips').delete().eq('id', id);
-    if (error) alert('Błąd podczas usuwania: ' + error.message);
+    try {
+      await deleteDoc(doc(db, 'trips', id));
+    } catch (error: any) {
+      alert('Błąd podczas usuwania: ' + error.message);
+    }
   };
 
   const getNextTurn = () => {
@@ -189,7 +198,7 @@ function App() {
     const tripTime = new Date(createdAt).getTime();
     const now = new Date().getTime();
     const diffInHours = (now - tripTime) / (1000 * 60 * 60);
-    return diffInHours <= 12; // Zmienione na 12 godzin
+    return diffInHours <= 12;
   };
 
   const nextPerson = getNextTurn();
