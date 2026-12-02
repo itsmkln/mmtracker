@@ -5,17 +5,30 @@ export type Driver = 'Maciej' | 'Michał';
 
 export type WebhookEvent = 'trip_added' | 'trip_undone' | 'manual_ping';
 
+interface PreviousTripInfo {
+  driver: Driver;
+  created_at: string;
+}
+
 interface NotifyDiscordParams {
   event: WebhookEvent;
   nextDriver: Driver;
   tripsTodayCount: number;
   actorDriver?: Driver;
+  previousTrip?: PreviousTripInfo;
 }
 
 const DRIVER_COLORS: Record<Driver, number> = {
   Maciej: 0x007aff,
   Michał: 0xffcc00,
 };
+
+const TIME_FMT = new Intl.DateTimeFormat('pl-PL', {
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 async function getDiscordWebhookUrl(): Promise<string | null> {
   try {
@@ -40,15 +53,17 @@ async function getDiscordWebhookUrl(): Promise<string | null> {
 
 const APP_URL = 'https://itsmkln.github.io/mmtracker/';
 
-function buildMessage({ event, nextDriver, actorDriver }: NotifyDiscordParams): string {
-  const link = `[Apka](${APP_URL})`;
+function buildMessage({ event, nextDriver, actorDriver, previousTrip }: NotifyDiscordParams): string {
   if (event === 'trip_added' && actorDriver) {
-    return `Pojechał ${actorDriver} · Następny: **${nextDriver}** · ${link}`;
+    return `Pojechał ${actorDriver} · Następny: **${nextDriver}**\n${APP_URL}`;
   }
   if (event === 'trip_undone') {
-    return `Cofnięto wyjazd · Następny: **${nextDriver}** · ${link}`;
+    return `Cofnięto wyjazd · Następny: **${nextDriver}**\n${APP_URL}`;
   }
-  return `Następny: **${nextDriver}** · ${link}`;
+  const prevLine = previousTrip
+    ? `\nPoprzedni: ${previousTrip.driver} (${TIME_FMT.format(new Date(previousTrip.created_at))})`
+    : '';
+  return `Następny: **${nextDriver}**${prevLine}\n${APP_URL}`;
 }
 
 export async function notifyDiscordTurn(params: NotifyDiscordParams): Promise<void> {

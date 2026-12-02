@@ -21,6 +21,14 @@ const WARSAW_DAY_FMT = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
+const WARSAW_TIME_FMT = new Intl.DateTimeFormat('pl-PL', {
+  timeZone: 'Europe/Warsaw',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
 function hexToUint8Array(hex) {
   if (!hex || hex.length % 2 !== 0) return new Uint8Array(0);
   const bytes = new Uint8Array(hex.length / 2);
@@ -250,7 +258,7 @@ async function editOriginalResponse(interaction, payload) {
 async function handleSlashCommand(interaction, env) {
   const commandName = interaction.data?.name;
   const actorName = interaction.member?.nick || interaction.member?.user?.global_name || interaction.member?.user?.username || interaction.user?.username || 'Discord';
-  const appLink = `[Apka](${env.APP_URL || DEFAULT_APP_URL})`;
+  const appUrl = env.APP_URL || DEFAULT_APP_URL;
 
   try {
     if (commandName !== 'ktojedzie' && !isUserAllowed(interaction, env)) {
@@ -271,7 +279,7 @@ async function handleSlashCommand(interaction, env) {
         await editOriginalResponse(interaction, {
           embeds: [
             buildEmbed({
-              description: `Limit na dziś (2/2) · Następny: **${nextDriver}** · ${appLink}`,
+              description: `Limit na dziś (2/2) · Następny: **${nextDriver}**\n${appUrl}`,
               nextDriver,
             }),
           ],
@@ -282,7 +290,7 @@ async function handleSlashCommand(interaction, env) {
       await createTrip(env, driver, actorName);
       const nextDriver = driver === 'Maciej' ? 'Michał' : 'Maciej';
       const embed = buildEmbed({
-        description: `Pojechał ${driver} · Następny: **${nextDriver}** · ${appLink}`,
+        description: `Pojechał ${driver} · Następny: **${nextDriver}**\n${appUrl}`,
         nextDriver,
       });
 
@@ -311,7 +319,7 @@ async function handleSlashCommand(interaction, env) {
       const nextDriver = getNextDriver(remaining);
 
       const embed = buildEmbed({
-        description: `Cofnięto wyjazd · Następny: **${nextDriver}** · ${appLink}`,
+        description: `Cofnięto wyjazd · Następny: **${nextDriver}**\n${appUrl}`,
         nextDriver,
       });
 
@@ -322,8 +330,11 @@ async function handleSlashCommand(interaction, env) {
 
     if (commandName === 'ktojedzie') {
       const nextDriver = getNextDriver(trips);
+      const prevLine = trips.length > 0
+        ? `\nPoprzedni: ${trips[0].driver} (${WARSAW_TIME_FMT.format(new Date(trips[0].created_at))})`
+        : '';
       const embed = buildEmbed({
-        description: `Następny: **${nextDriver}** · ${appLink}`,
+        description: `Następny: **${nextDriver}**${prevLine}\n${appUrl}`,
         nextDriver,
       });
 

@@ -102,6 +102,7 @@ function App() {
     nextDriver: Driver;
     tripsTodayCount: number;
     actorDriver?: Driver;
+    previousTrip?: { driver: Driver; created_at: string };
   }) => {
     setIsSendingDiscord(true);
     try {
@@ -302,6 +303,9 @@ function App() {
                 event: 'manual_ping',
                 nextDriver: nextPerson,
                 tripsTodayCount: tripsToday.length,
+                previousTrip: trips[0]
+                  ? { driver: trips[0].driver, created_at: trips[0].created_at }
+                  : undefined,
               })
             }
           >
