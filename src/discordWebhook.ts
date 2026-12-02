@@ -38,15 +38,14 @@ async function getDiscordWebhookUrl(): Promise<string | null> {
   return null;
 }
 
-function buildDescription({ event, nextDriver, actorDriver }: NotifyDiscordParams): string {
+function buildMessage({ event, nextDriver, actorDriver }: NotifyDiscordParams): string {
   if (event === 'trip_added' && actorDriver) {
-    return `🚗 Wyjazd zapisał: **${actorDriver}**\n➡️ Następny jedzie: **${nextDriver}**`;
+    return `Pojechał ${actorDriver} · Następny: **${nextDriver}**`;
   }
   if (event === 'trip_undone') {
-    const undoneLabel = actorDriver ? ` (**${actorDriver}**)` : '';
-    return `↩️ Cofnięto ostatni wyjazd${undoneLabel}\n➡️ Teraz kolej na: **${nextDriver}**`;
+    return `Cofnięto wyjazd · Następny: **${nextDriver}**`;
   }
-  return `📢 Przypomnienie ze strony — teraz jedzie: **${nextDriver}**`;
+  return `Następny: **${nextDriver}**`;
 }
 
 export async function notifyDiscordTurn(params: NotifyDiscordParams): Promise<void> {
@@ -60,25 +59,8 @@ export async function notifyDiscordTurn(params: NotifyDiscordParams): Promise<vo
     allowed_mentions: { parse: [] as string[] },
     embeds: [
       {
-        title: `Teraz kolej na: ${params.nextDriver}`,
-        description: buildDescription(params),
+        description: buildMessage(params),
         color: DRIVER_COLORS[params.nextDriver],
-        fields: [
-          {
-            name: 'Dzisiaj wyjazdów',
-            value: `${params.tripsTodayCount} / 2`,
-            inline: true,
-          },
-          {
-            name: 'Następny kierowca',
-            value: params.nextDriver,
-            inline: true,
-          },
-        ],
-        footer: {
-          text: 'DRIVE TRACKER',
-        },
-        timestamp: new Date().toISOString(),
       },
     ],
   };

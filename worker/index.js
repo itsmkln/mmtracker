@@ -20,14 +20,6 @@ const WARSAW_DAY_FMT = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
-const WARSAW_TIME_FMT = new Intl.DateTimeFormat('pl-PL', {
-  timeZone: 'Europe/Warsaw',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
 function hexToUint8Array(hex) {
   if (!hex || hex.length % 2 !== 0) return new Uint8Array(0);
   const bytes = new Uint8Array(hex.length / 2);
@@ -218,18 +210,10 @@ async function notifyKtojedzieIfDifferentChannel(env, interactionChannelId, embe
   }
 }
 
-function buildEmbed({ title, description, nextDriver, tripsTodayCount, extraFields = [] }) {
+function buildEmbed({ description, nextDriver }) {
   return {
-    title,
     description,
     color: DRIVER_COLORS[nextDriver] ?? 0x007aff,
-    fields: [
-      { name: 'Dzisiaj wyjazdów', value: `${tripsTodayCount} / ${DAILY_TRIP_LIMIT}`, inline: true },
-      { name: 'Następny kierowca', value: nextDriver, inline: true },
-      ...extraFields,
-    ],
-    footer: { text: 'DRIVE TRACKER' },
-    timestamp: new Date().toISOString(),
   };
 }
 
@@ -285,10 +269,8 @@ async function handleSlashCommand(interaction, env) {
         await editOriginalResponse(interaction, {
           embeds: [
             buildEmbed({
-              title: 'Osiągnięto limit wyjazdów na dziś',
-              description: `Zrobiliście już oba wyjazdy dzisiaj.\n➡️ Następnym razem jedzie: **${nextDriver}**`,
+              description: `Limit na dziś (2/2) · Następny: **${nextDriver}**`,
               nextDriver,
-              tripsTodayCount: tripsToday.length,
             }),
           ],
         });
@@ -298,10 +280,8 @@ async function handleSlashCommand(interaction, env) {
       await createTrip(env, driver, actorName);
       const nextDriver = driver === 'Maciej' ? 'Michał' : 'Maciej';
       const embed = buildEmbed({
-        title: `Teraz kolej na: ${nextDriver}`,
-        description: `🚗 Wyjazd zapisał: **${driver}** (komenda \`/${commandName}\`)\n➡️ Następny jedzie: **${nextDriver}**`,
+        description: `Pojechał ${driver} · Następny: **${nextDriver}**`,
         nextDriver,
-        tripsTodayCount: tripsToday.length + 1,
       });
 
       await editOriginalResponse(interaction, { embeds: [embed] });
@@ -319,7 +299,7 @@ async function handleSlashCommand(interaction, env) {
       const diffHours = (Date.now() - new Date(latest.created_at).getTime()) / (1000 * 60 * 60);
       if (diffHours > UNDO_WINDOW_HOURS) {
         await editOriginalResponse(interaction, {
-          content: `⏳ Ostatni wyjazd (**${latest.driver}**) jest starszy niż ${UNDO_WINDOW_HOURS} godzin i nie można go cofnąć.`,
+          content: `Ostatni wyjazd (${latest.driver}) jest starszy niż ${UNDO_WINDOW_HOURS}h.`,
         });
         return;
       }
@@ -327,13 +307,10 @@ async function handleSlashCommand(interaction, env) {
       await deleteTripByName(env, latest.name);
       const remaining = trips.slice(1);
       const nextDriver = getNextDriver(remaining);
-      const remainingTodayCount = remaining.filter((t) => getWarsawDayKey(t.created_at) === todayKey).length;
 
       const embed = buildEmbed({
-        title: `Teraz kolej na: ${nextDriver}`,
-        description: `↩️ Cofnięto ostatni wyjazd (**${latest.driver}**)\n➡️ Teraz kolej na: **${nextDriver}**`,
+        description: `Cofnięto wyjazd · Następny: **${nextDriver}**`,
         nextDriver,
-        tripsTodayCount: remainingTodayCount,
       });
 
       await editOriginalResponse(interaction, { embeds: [embed] });
@@ -343,15 +320,9 @@ async function handleSlashCommand(interaction, env) {
 
     if (commandName === 'ktojedzie') {
       const nextDriver = getNextDriver(trips);
-      const historyLines = trips.slice(0, 5).map((t) => `• **${t.driver}** — ${WARSAW_TIME_FMT.format(new Date(t.created_at))}`);
       const embed = buildEmbed({
-        title: `Teraz kolej na: ${nextDriver}`,
-        description: `📢 Aktualnie jedzie: **${nextDriver}**`,
+        description: `Następny: **${nextDriver}**`,
         nextDriver,
-        tripsTodayCount: tripsToday.length,
-        extraFields: historyLines.length > 0
-          ? [{ name: 'Ostatnie wyjazdy', value: historyLines.join('\n'), inline: false }]
-          : [],
       });
 
       await editOriginalResponse(interaction, { embeds: [embed] });
