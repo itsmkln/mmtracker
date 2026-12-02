@@ -296,6 +296,7 @@ function App() {
             type="button"
             className="discord-btn"
             disabled={isSendingDiscord}
+            title="Wyślij przypomnienie o aktualnej kolejce na #ktojedzie"
             onClick={() =>
               sendDiscordUpdate({
                 event: 'manual_ping',
@@ -305,7 +306,7 @@ function App() {
             }
           >
             <Send size={14} />
-            {isSendingDiscord ? 'Wysyłanie...' : 'Wyślij na #ktojedzie'}
+            {isSendingDiscord ? 'Wysyłanie...' : 'Wyślij przypomnienie'}
           </button>
           {discordStatus && (
             <div className={`discord-status ${discordStatus.type}`}>
