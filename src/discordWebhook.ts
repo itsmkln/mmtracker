@@ -38,14 +38,17 @@ async function getDiscordWebhookUrl(): Promise<string | null> {
   return null;
 }
 
+const APP_URL = 'https://itsmkln.github.io/mmtracker/';
+
 function buildMessage({ event, nextDriver, actorDriver }: NotifyDiscordParams): string {
+  const link = `[Apka](${APP_URL})`;
   if (event === 'trip_added' && actorDriver) {
-    return `Pojechał ${actorDriver} · Następny: **${nextDriver}**`;
+    return `Pojechał ${actorDriver} · Następny: **${nextDriver}** · ${link}`;
   }
   if (event === 'trip_undone') {
-    return `Cofnięto wyjazd · Następny: **${nextDriver}**`;
+    return `Cofnięto wyjazd · Następny: **${nextDriver}** · ${link}`;
   }
-  return `Następny: **${nextDriver}**`;
+  return `Następny: **${nextDriver}** · ${link}`;
 }
 
 export async function notifyDiscordTurn(params: NotifyDiscordParams): Promise<void> {
@@ -55,7 +58,7 @@ export async function notifyDiscordTurn(params: NotifyDiscordParams): Promise<vo
   }
 
   const payload = {
-    username: 'Drive Tracker',
+    username: 'Hokus Pokus',
     allowed_mentions: { parse: [] as string[] },
     embeds: [
       {

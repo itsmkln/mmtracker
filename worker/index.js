@@ -1,5 +1,6 @@
 const DEFAULT_DISCORD_PUBLIC_KEY = 'f3594f22d5deefebec9d01172938a54fdcf2f72bdbe92b5342e0b74f85a62466';
 const DEFAULT_FIREBASE_PROJECT_ID = 'mcd-gym';
+const DEFAULT_APP_URL = 'https://itsmkln.github.io/mmtracker/';
 const DAILY_TRIP_LIMIT = 2;
 const UNDO_WINDOW_HOURS = 12;
 
@@ -200,7 +201,7 @@ async function notifyKtojedzieIfDifferentChannel(env, interactionChannelId, embe
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        username: 'Drive Tracker',
+        username: 'Hokus Pokus',
         allowed_mentions: { parse: [] },
         embeds: [embed],
       }),
@@ -249,6 +250,7 @@ async function editOriginalResponse(interaction, payload) {
 async function handleSlashCommand(interaction, env) {
   const commandName = interaction.data?.name;
   const actorName = interaction.member?.nick || interaction.member?.user?.global_name || interaction.member?.user?.username || interaction.user?.username || 'Discord';
+  const appLink = `[Apka](${env.APP_URL || DEFAULT_APP_URL})`;
 
   try {
     if (commandName !== 'ktojedzie' && !isUserAllowed(interaction, env)) {
@@ -269,7 +271,7 @@ async function handleSlashCommand(interaction, env) {
         await editOriginalResponse(interaction, {
           embeds: [
             buildEmbed({
-              description: `Limit na dziś (2/2) · Następny: **${nextDriver}**`,
+              description: `Limit na dziś (2/2) · Następny: **${nextDriver}** · ${appLink}`,
               nextDriver,
             }),
           ],
@@ -280,7 +282,7 @@ async function handleSlashCommand(interaction, env) {
       await createTrip(env, driver, actorName);
       const nextDriver = driver === 'Maciej' ? 'Michał' : 'Maciej';
       const embed = buildEmbed({
-        description: `Pojechał ${driver} · Następny: **${nextDriver}**`,
+        description: `Pojechał ${driver} · Następny: **${nextDriver}** · ${appLink}`,
         nextDriver,
       });
 
@@ -309,7 +311,7 @@ async function handleSlashCommand(interaction, env) {
       const nextDriver = getNextDriver(remaining);
 
       const embed = buildEmbed({
-        description: `Cofnięto wyjazd · Następny: **${nextDriver}**`,
+        description: `Cofnięto wyjazd · Następny: **${nextDriver}** · ${appLink}`,
         nextDriver,
       });
 
@@ -321,7 +323,7 @@ async function handleSlashCommand(interaction, env) {
     if (commandName === 'ktojedzie') {
       const nextDriver = getNextDriver(trips);
       const embed = buildEmbed({
-        description: `Następny: **${nextDriver}**`,
+        description: `Następny: **${nextDriver}** · ${appLink}`,
         nextDriver,
       });
 
