@@ -1,0 +1,7 @@
+name = "mcd-tracker-bot"
+main = "index.js"
+compatibility_date = "2026-09-01"
+
+[vars]
+DISCORD_PUBLIC_KEY = "f3594f22d5deefebec9d01172938a54fdcf2f72bdbe92b5342e0b74f85a62466"
+FIREBASE_PROJECT_ID = "mcd-gym"
