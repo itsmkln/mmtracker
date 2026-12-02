@@ -150,7 +150,7 @@ async function createTrip(env, driver, actorLabel) {
     body: JSON.stringify({
       fields: {
         event_type: { stringValue: `trip_added_${driver.toLowerCase()}` },
-        user_agent: { stringValue: `Discord Bot (${actorLabel})` },
+        user_agent: { stringValue: `discord (${actorLabel})` },
         created_at: { stringValue: createdAt },
       },
     }),
@@ -255,7 +255,7 @@ async function handleSlashCommand(interaction, env) {
   try {
     if (commandName !== 'ktojedzie' && !isUserAllowed(interaction, env)) {
       await editOriginalResponse(interaction, {
-        content: '⛔ Brak uprawnień do zapisywania lub cofania wyjazdów.',
+        content: 'Brak uprawnień.',
       });
       return;
     }
@@ -331,12 +331,12 @@ async function handleSlashCommand(interaction, env) {
       return;
     }
 
-    await editOriginalResponse(interaction, { content: `Nieznana komenda: \`/${commandName}\`` });
+    await editOriginalResponse(interaction, { content: `Nieznana komenda: /${commandName}` });
   } catch (err) {
     console.error('Slash command failed:', err);
     const msg = err instanceof Error ? err.message : 'Nieznany błąd';
     await editOriginalResponse(interaction, {
-      content: `❌ Wystąpił błąd podczas obsługi komendy: ${msg}`,
+      content: `Błąd: ${msg}`,
     });
   }
 }
@@ -344,7 +344,7 @@ async function handleSlashCommand(interaction, env) {
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'GET') {
-      return new Response('Drive Tracker Discord Bot Worker is running.', { status: 200 });
+      return new Response('Hokus Pokus działa.', { status: 200 });
     }
 
     if (request.method !== 'POST') {
