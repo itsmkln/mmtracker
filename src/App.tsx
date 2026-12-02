@@ -1,16 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db } from './firebase';
 import { collection, addDoc, deleteDoc, doc, getDoc, onSnapshot, query, orderBy } from 'firebase/firestore';
-import { History, User, ChevronLeft, ChevronRight, Lock, Trash2, AlertCircle } from 'lucide-react';
+import { History, User, ChevronLeft, ChevronRight, Lock, Trash2, AlertCircle, Send } from 'lucide-react';
+import { notifyDiscordTurn, type Driver, type WebhookEvent } from './discordWebhook';
 import './App.css';
-
-type Driver = 'Maciej' | 'Michał';
 
 interface Trip {
   id: string;
   created_at: string;
   driver: Driver;
 }
+
+const isSameLocalDay = (isoDate: string, refDate = new Date()) => {
+  const d = new Date(isoDate);
+  return (
+    d.getDate() === refDate.getDate() &&
+    d.getMonth() === refDate.getMonth() &&
+    d.getFullYear() === refDate.getFullYear()
+  );
+};
+
+const getNextDriverFromTrips = (tripsList: Trip[]): Driver => {
+  if (tripsList.length === 0) return 'Maciej';
+  return tripsList[0].driver === 'Maciej' ? 'Michał' : 'Maciej';
+};
 
 function App() {
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -19,6 +32,10 @@ function App() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(localStorage.getItem('mcd_auth') === 'true');
+  const [isSubmittingTrip, setIsSubmittingTrip] = useState(false);
+  const [isSendingDiscord, setIsSendingDiscord] = useState(false);
+  const [discordStatus, setDiscordStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const statusTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     // Subscribe to realtime updates (replaces fetchTrips + channel subscription)
@@ -48,7 +65,7 @@ function App() {
             ip_address: ip,
             created_at: new Date().toISOString()
           });
-        } catch (err) {
+        } catch {
           // Fallback without IP if API fails
           await addDoc(collection(db, 'activity_log'), { 
             event_type: 'page_visit', 
@@ -61,8 +78,43 @@ function App() {
 
     recordVisit();
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      if (statusTimerRef.current !== null) {
+        window.clearTimeout(statusTimerRef.current);
+      }
+    };
   }, [isAuthorized]);
+
+  const showDiscordStatus = (type: 'success' | 'error', text: string) => {
+    setDiscordStatus({ type, text });
+    if (statusTimerRef.current !== null) {
+      window.clearTimeout(statusTimerRef.current);
+    }
+    statusTimerRef.current = window.setTimeout(() => {
+      setDiscordStatus(null);
+      statusTimerRef.current = null;
+    }, 5000);
+  };
+
+  const sendDiscordUpdate = async (params: {
+    event: WebhookEvent;
+    nextDriver: Driver;
+    tripsTodayCount: number;
+    actorDriver?: Driver;
+  }) => {
+    setIsSendingDiscord(true);
+    try {
+      await notifyDiscordTurn(params);
+      showDiscordStatus('success', `Wysłano na #ktojedzie (kolej: ${params.nextDriver})`);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Nieznany błąd';
+      console.error('Discord webhook error:', error);
+      showDiscordStatus('error', `Discord: ${msg}`);
+    } finally {
+      setIsSendingDiscord(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,7 +136,12 @@ function App() {
         
         // Heartbeat with IP
         let ip = '';
-        try { const res = await fetch('https://api.ipify.org?format=json'); ip = (await res.json()).ip; } catch(e) {}
+        try {
+          const res = await fetch('https://api.ipify.org?format=json');
+          ip = (await res.json()).ip;
+        } catch {
+          // Ignore IP lookup failure
+        }
 
         await addDoc(collection(db, 'activity_log'), { 
           event_type: 'login', 
@@ -103,19 +160,34 @@ function App() {
   };
 
   const addTrip = async (driver: Driver) => {
+    if (isSubmittingTrip) return;
     if (tripsToday.length >= 2) {
       alert('Osiągnięto limit 2 wyjazdów na dziś!');
       return;
     }
+    setIsSubmittingTrip(true);
     try {
       await addDoc(collection(db, 'trips'), { 
         driver,
         created_at: new Date().toISOString()
       });
+
+      const nextDriver: Driver = driver === 'Maciej' ? 'Michał' : 'Maciej';
+      await sendDiscordUpdate({
+        event: 'trip_added',
+        nextDriver,
+        actorDriver: driver,
+        tripsTodayCount: tripsToday.length + 1,
+      });
       
       // Heartbeat with IP
       let ip = '';
-      try { const res = await fetch('https://api.ipify.org?format=json'); ip = (await res.json()).ip; } catch(e) {}
+      try {
+        const res = await fetch('https://api.ipify.org?format=json');
+        ip = (await res.json()).ip;
+      } catch {
+        // Ignore IP lookup failure
+      }
 
       await addDoc(collection(db, 'activity_log'), { 
         event_type: `trip_added_${driver.toLowerCase()}`, 
@@ -123,32 +195,36 @@ function App() {
         ip_address: ip,
         created_at: new Date().toISOString()
       });
-    } catch (error: any) {
-      alert('Błąd bazy: ' + error.message);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      alert('Błąd bazy: ' + msg);
+    } finally {
+      setIsSubmittingTrip(false);
     }
   };
 
   const deleteTrip = async (id: string) => {
     if (!confirm('Czy na pewno chcesz cofnąć ten wyjazd?')) return;
+    const deletedTrip = trips.find((t) => t.id === id);
+    const remainingTrips = trips.filter((t) => t.id !== id);
     try {
       await deleteDoc(doc(db, 'trips', id));
-    } catch (error: any) {
-      alert('Błąd podczas usuwania: ' + error.message);
+
+      const nextDriver = getNextDriverFromTrips(remainingTrips);
+      const remainingTodayCount = remainingTrips.filter((t) => isSameLocalDay(t.created_at)).length;
+      await sendDiscordUpdate({
+        event: 'trip_undone',
+        nextDriver,
+        actorDriver: deletedTrip?.driver,
+        tripsTodayCount: remainingTodayCount,
+      });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      alert('Błąd podczas usuwania: ' + msg);
     }
   };
 
-  const getNextTurn = () => {
-    if (trips.length === 0) return 'Maciej';
-    return trips[0].driver === 'Maciej' ? 'Michał' : 'Maciej';
-  };
-
-  const tripsToday = trips.filter(t => {
-    const d = new Date(t.created_at);
-    const now = new Date();
-    return d.getDate() === now.getDate() && 
-           d.getMonth() === now.getMonth() && 
-           d.getFullYear() === now.getFullYear();
-  });
+  const tripsToday = trips.filter((t) => isSameLocalDay(t.created_at));
 
   // Logika Kalendarza
   const getDaysInMonth = (date: Date) => {
@@ -201,7 +277,7 @@ function App() {
     return diffInHours <= 12;
   };
 
-  const nextPerson = getNextTurn();
+  const nextPerson = getNextDriverFromTrips(trips);
   const limitReached = tripsToday.length >= 2;
   const today = new Date();
   const isCurrentMonth = currentMonth.getMonth() === today.getMonth() && currentMonth.getFullYear() === today.getFullYear();
@@ -216,6 +292,26 @@ function App() {
         <div className="next-turn-box">
           <div className="next-label">TERAZ KOLEJ NA:</div>
           <div className={`next-name ${nextPerson.toLowerCase()}`}>{nextPerson}</div>
+          <button
+            type="button"
+            className="discord-btn"
+            disabled={isSendingDiscord}
+            onClick={() =>
+              sendDiscordUpdate({
+                event: 'manual_ping',
+                nextDriver: nextPerson,
+                tripsTodayCount: tripsToday.length,
+              })
+            }
+          >
+            <Send size={14} />
+            {isSendingDiscord ? 'Wysyłanie...' : 'Wyślij na #ktojedzie'}
+          </button>
+          {discordStatus && (
+            <div className={`discord-status ${discordStatus.type}`}>
+              {discordStatus.text}
+            </div>
+          )}
         </div>
 
         <div className="registration-section">
@@ -230,8 +326,8 @@ function App() {
             </div>
           ) : (
             <div className="actions main-actions">
-              <button className="maciej-btn" onClick={() => addTrip('Maciej')}>Maciej</button>
-              <button className="michal-btn" onClick={() => addTrip('Michał')}>Michał</button>
+              <button className="maciej-btn" disabled={isSubmittingTrip} onClick={() => addTrip('Maciej')}>Maciej</button>
+              <button className="michal-btn" disabled={isSubmittingTrip} onClick={() => addTrip('Michał')}>Michał</button>
             </div>
           )}
           <div className="daily-counter">Dzisiaj: <strong>{tripsToday.length}</strong> / 2</div>

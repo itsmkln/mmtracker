@@ -69,6 +69,40 @@ h1 { font-size: 1.1rem; letter-spacing: 4px; font-weight: 900; opacity: 0.7; }
 .next-name.maciej { color: var(--accent-blue); text-shadow: 0 0 20px rgba(0, 122, 255, 0.3); }
 .next-name.michał { color: var(--accent-yellow); text-shadow: 0 0 20px rgba(255, 204, 0, 0.3); }
 
+.discord-btn {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(88, 101, 242, 0.35);
+  background: rgba(88, 101, 242, 0.14);
+  color: #cfd5ff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.discord-btn:hover:not(:disabled) {
+  background: rgba(88, 101, 242, 0.28);
+  border-color: rgba(88, 101, 242, 0.65);
+  color: #ffffff;
+}
+.discord-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.discord-status {
+  margin-top: 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.discord-status.success { color: #34c759; }
+.discord-status.error { color: var(--danger); }
+
 .registration-section { margin-bottom: 30px; }
 .section-title { font-size: 0.7rem; color: var(--text-dim); text-align: center; margin-bottom: 15px; letter-spacing: 1px; font-weight: 700; text-transform: uppercase; }
 
@@ -78,6 +112,7 @@ button.maciej-btn, button.michal-btn {
 }
 button.maciej-btn { background: var(--accent-blue); color: white; box-shadow: 0 8px 20px rgba(0, 122, 255, 0.3); }
 button.michal-btn { background: var(--accent-yellow); color: #000; box-shadow: 0 8px 20px rgba(255, 204, 0, 0.3); }
+button.maciej-btn:disabled, button.michal-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 button:active { transform: scale(0.96); filter: brightness(0.9); }
 
 .limit-msg {
